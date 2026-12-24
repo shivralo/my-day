@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My Day</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2455d6">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="claude:search" content="A phone-friendly daily routine checklist. You tick off each task through the day and see your progress. Ticks are saved on your device and start fresh each day.">
+<style>
+:root{--bg:#eef3fb;--card:#fff;--ink:#16213a;--mute:#5b6784;--line:#d5deee;--go:#2455d6;--on:#fff;box-sizing:border-box;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1628;--card:#18213a;--ink:#eaf0ff;--mute:#9aa7c7;--line:#2b3757;--go:#8fadff;--on:#0f1628;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1628;--card:#18213a;--ink:#eaf0ff;--mute:#9aa7c7;--line:#2b3757;--go:#8fadff;--on:#0f1628;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+main{max-width:30rem;margin:auto;padding:1.5rem 1rem}
+h1{margin:0;font-size:2rem}
+p{margin:.25rem 0 .75rem;color:var(--mute)}
+progress{width:100%;height:.8rem;accent-color:var(--go)}
+label{display:flex;gap:.8rem;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:.7rem;padding:.8rem;margin-top:.5rem}
+label.now{border:2px solid var(--go)}
+input{width:1.4rem;height:1.4rem;flex:none;accent-color:var(--go)}
+small{display:block;color:var(--mute)}
+input:checked+span{text-decoration:line-through;opacity:.55}
+button{margin-top:1rem;width:100%;padding:.8rem;border:0;border-radius:.7rem;background:var(--go);color:var(--on);font:inherit}
+nav{display:flex;gap:.25rem;margin:.75rem 0}
+nav button{margin:0;padding:.6rem 0;flex:1;min-width:0;font-size:.85rem;background:var(--card);color:var(--ink);border:1px solid var(--line)}
+nav button[aria-pressed=true]{background:var(--go);color:var(--on)}
+.row{display:flex;gap:.4rem;margin-top:.5rem}
+.row input{width:auto;height:auto;font:inherit;padding:.6rem;border:1px solid var(--line);border-radius:.5rem;background:var(--card);color:var(--ink)}
+.row input[type=text]{flex:1;min-width:0}
+.row button{width:auto;margin:0;padding:0 .8rem}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1 id="title"></h1>
+<nav id="days"></nav>
+<p id="count"></p>
+<progress id="bar" value="0"></progress>
+<div id="list"></div>
+<button id="edit"></button>
+<div id="tools" hidden><button id="add">Add task</button><button id="copy">Use this plan for all days</button></div>
+<button id="reset">Clear this day’s ticks</button>
+<p id="msg" role="status"></p>
+</main>
+<script>
+const base=[["08:50","Wake up and drink water"],["09:15","Shower and breakfast"],["10:00","Python with Code With Harry"],["11:15","Build a project"],["12:15","Instagram and YouTube"],["13:00","Lunch and rest"],["14:00","Walk or own tasks"],["15:15","Get ready and leave"],["16:30","Work"],["23:20","Dinner and relax"],["00:10","Sleep"]];
+const names=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+const $=id=>document.getElementById(id);
+const copy=a=>a.map(x=>({t:x.t,n:x.n}));
+// a day runs from 04:00 to 04:00, so sleep after midnight stays on the same day
+const now=()=>new Date(Date.now()-4*3600e3);
+const today=()=>(now().getDay()+6)%7;
+const dateOf=i=>{const d=now();d.setDate(d.getDate()-today()+i);return d};
+const shift=t=>{const [h,m]=t.split(":").map(Number);return (h*60+m+1200)%1440};
+let plans=names.map(()=>base.map(([t,n])=>({t,n}))),done={},sel=today(),editing=false;
+try{const s=JSON.parse(localStorage.getItem("myday2"));if(s){plans=s.plans;done=s.done}}catch(e){}
+const save=()=>{try{localStorage.setItem("myday2",JSON.stringify({plans,done}))}catch(e){}};
+const el=(tag,props)=>Object.assign(document.createElement(tag),props);
+const nice=t=>{const h=+t.slice(0,2);return (h%12||12)+t.slice(2)+(h<12?" am":" pm")};
+function draw(){
+  const key=dateOf(sel).toDateString(),ticks=done[key]||[],list=plans[sel];
+  $("title").textContent=names[sel];
+  $("days").replaceChildren(...names.map((n,i)=>{const b=el("button",{textContent:n.slice(0,3),onclick:()=>{sel=i;$("msg").textContent="";draw()}});b.setAttribute("aria-pressed",i===sel);return b}));
+  const d=new Date(),n=shift(d.getHours()+":"+d.getMinutes());
+  let cur=-1;if(sel===today())list.forEach((x,i)=>{if(shift(x.t)<=n)cur=i});
+  $("list").replaceChildren(...list.map((x,i)=>{
+    if(editing){
+      const row=el("div",{className:"row"});
+      row.append(
+        el("input",{type:"time",value:x.t,ariaLabel:"Time",onchange:e=>{if(e.target.value){x.t=e.target.value;save()}}}),
+        el("input",{type:"text",value:x.n,ariaLabel:"Task",oninput:e=>{x.n=e.target.value;save()}}),
+        el("button",{textContent:"✕",ariaLabel:"Delete task",onclick:()=>{list.splice(i,1);delete done[key];save();draw()}}));
+      return row}
+    const lab=el("label",{className:i===cur?"now":""}),id=x.t+x.n;
+    const box=el("input",{type:"checkbox",checked:ticks.includes(id),onchange:e=>{done[key]=e.target.checked?[...ticks,id]:ticks.filter(v=>v!==id);save();draw()}});
+    const text=el("span",{textContent:x.n});text.append(el("small",{textContent:nice(x.t)+(i===cur?", now":"")}));
+    lab.append(box,text);return lab}));
+  const c=list.filter(x=>ticks.includes(x.t+x.n)).length;
+  $("count").textContent=dateOf(sel).toLocaleDateString("en-IN",{day:"numeric",month:"long"})+": "+c+" of "+list.length+" done";
+  $("bar").max=list.length||1;$("bar").value=c;
+  $("edit").textContent=editing?"Done editing":"Edit times and tasks";
+  $("tools").hidden=!editing;$("reset").hidden=editing;
+}
+const sort=()=>plans.forEach(p=>p.sort((a,b)=>shift(a.t)-shift(b.t)));
+$("edit").onclick=()=>{editing=!editing;$("msg").textContent="";sort();save();draw()};
+$("add").onclick=()=>{plans[sel].push({t:"12:00",n:"New task"});save();draw()};
+$("copy").onclick=()=>{plans=names.map(()=>copy(plans[sel]));save();$("msg").textContent="All days now use this plan."};
+$("reset").onclick=()=>{delete done[dateOf(sel).toDateString()];save();draw()};
+draw();setInterval(()=>{if(!editing)draw()},60000);
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
